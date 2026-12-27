@@ -1,0 +1,11 @@
+# Core experiment deps (GPU-free, no ML training frameworks).
+anthropic>=0.40.0        # primary LLM provider
+openai>=1.40.0           # fallback LLM provider
+pandas>=2.0.0            # dataframes + CSV I/O
+scipy>=1.11.0            # McNemar's paired test
+matplotlib>=3.7.0        # summary bar chart
+scikit-learn>=1.3.0      # Cohen's kappa (compute_kappa.py)
+tqdm>=4.66.0             # progress bars
+python-dotenv>=1.0.0     # load API keys from .env
+numpy>=1.24.0            # seeding + chart helper
+certifi>=2024.2.2        # CA bundle for urllib HTTPS (python.org macOS build)

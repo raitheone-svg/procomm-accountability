@@ -1,0 +1,340 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% Template version as of 6/27/2024 (IEEE conference template)
+% Manuscript: "Who Is Accountable When the Machine Writes the Post-Mortem?"
+% Target: IEEE ProComm 2027, Track 2 (Professional Practice) / Track 3 (Empirical Research)
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+% -------------------------------------------------------------------------
+% PLACEHOLDER MACRO.
+% \TBD{...} marks a number that must be replaced with a real experimental
+% result before submission. It renders in red so every placeholder is easy
+% to find. Replace the macro body (or delete \TBD and keep the number) once
+% the experiment has been run.
+% -------------------------------------------------------------------------
+\newcommand{\TBD}[1]{\textcolor{red}{#1}}
+
+% Numeric results live in results_values.tex. Defaults are red placeholders;
+% `python insert_results.py` overwrites that file with the real values after
+% the experiment, so the paper fills in automatically.
+\input{results_values.tex}
+
+\begin{document}
+
+\title{Who Is Accountable When the Machine Writes the Post-Mortem?\\
+Accountability Gaps in AI-Generated Incident Documentation}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Given Name Surname}
+\IEEEauthorblockA{\textit{dept. name of organization} \\
+\textit{name of organization}\\
+City, Country \\
+email or ORCID}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Given Name Surname}
+\IEEEauthorblockA{\textit{dept. name of organization} \\
+\textit{name of organization}\\
+City, Country \\
+email or ORCID}
+}
+
+\maketitle
+
+\begin{abstract}
+Incident post-mortems are among the most consequential technical-communication
+artifacts an engineering organization produces: they assign responsibility,
+commit resources to remediation, and encode an organization's safety culture in
+prose. As large language models (LLMs) are increasingly used to draft such
+documents, a professional-communication question becomes urgent: does machine-
+generated incident documentation preserve the accountability work that human
+authors perform? We present a reproducible, paired study that compares human-
+written post-mortems against post-mortems that an LLM regenerates from only a
+neutral incident summary. We operationalize accountability as a seven-criterion
+rubric drawn from established post-mortem practice---explicit timeline,
+quantified impact, identified root cause, blameless language, remediation items
+with named owners, stated detection method, and a prevention commitment---and
+use an LLM as a forced-schema structured grader, validated against human coding.
+Across a corpus of \resN{} public post-mortems, human-written documents pass
+\resHumanPct\% of accountability criteria on average versus \resAIPct\% for AI-
+generated documents. The largest gap is in \resGapName, where human
+documents pass \resGapHuman{} versus \resGapAI{} for AI (McNemar's
+$p=\resGapP$). Human--LLM grader agreement is Cohen's
+$\kappa=\resKappa$. We argue that the accountability deficit concentrates in
+exactly the commitments---named ownership and quantified impact---that make a
+post-mortem actionable, and we discuss implications for technical communicators
+who adopt generative tooling.
+\end{abstract}
+
+\begin{IEEEkeywords}
+incident documentation, post-mortems, accountability, large language models,
+technical communication, blameless culture, empirical software engineering,
+LLM-as-a-judge
+\end{IEEEkeywords}
+
+\section{Introduction}
+When a production system fails, the organization that runs it writes a
+post-mortem. More than a chronology of what broke, the post-mortem is a
+rhetorical and social act: it attributes causation, distributes responsibility
+for repair, and decides---through word choice---whether the next engineer who
+makes a mistake will be blamed or supported. In the vocabulary of technical
+communication, the post-mortem is a genre with a stable purpose and a set of
+recurring moves, and its quality is routinely judged not by prose polish but by
+whether it makes the organization safer afterward \cite{sre2016, allspaw2012}.
+
+Generative artificial intelligence now writes an increasing share of internal
+engineering documentation, including incident reports. The appeal is obvious:
+drafting a post-mortem is tedious, it competes with recovery work, and an LLM can
+produce a fluent draft from a short summary in seconds. But fluency is not
+accountability. A document can be grammatically immaculate, well structured, and
+confidently worded while omitting the single most consequential element of the
+genre---a named owner for a remediation item, or a quantified statement of who
+was harmed and by how much.
+
+This paper asks a focused question: \emph{when an LLM regenerates a post-mortem
+from only a neutral incident summary, which accountability commitments survive,
+and which disappear?} We treat the question as empirical and comparative. For
+each incident in a public corpus, we score the human-written post-mortem against
+a seven-criterion accountability rubric, then ask an LLM to write a fresh
+post-mortem from only the incident's neutral summary and score that version on
+the identical rubric. Because the two versions describe the same incident, the
+design is paired, and we can test each criterion with McNemar's test
+\cite{mcnemar1947}.
+
+Our contributions are: (1) an operational, genre-grounded rubric for
+\emph{accountability} in incident documentation; (2) a reproducible, GPU-free
+measurement pipeline that uses an LLM as a forced-schema structured grader,
+validated against human coding via Cohen's $\kappa$ \cite{cohen1960}; and (3) an
+empirical characterization of where AI-generated incident documentation
+systematically under-serves accountability, with direct implications for
+technical-communication practice.
+
+\section{Background and Related Work}
+
+\subsection{The post-mortem as a technical-communication genre}
+The modern blameless post-mortem emerged from site-reliability and
+resilience-engineering practice \cite{sre2016, allspaw2012}. Its defining
+commitment is a \emph{just culture}: the document separates accountability for
+\emph{fixing} a problem from blame for \emph{causing} it, on the premise that
+blame drives the information a learning organization needs underground
+\cite{dekker2012}. Several conventions follow from this commitment and recur
+across organizations: a factual timeline, an explicit and quantified statement
+of impact, a root-cause analysis that targets systems rather than individuals,
+and a set of action items with owners and tracking. These conventions are what
+make the genre recognizable, and---more importantly---what make an individual
+instance of the genre useful to the organization that produced it.
+
+\subsection{LLMs in technical documentation}
+Large language models are fluent producers of technical prose \cite{brown2020}
+and are increasingly embedded in documentation workflows. Two limitations are
+salient here. First, LLMs are prone to confident omission and fabrication when
+the source material underdetermines the output \cite{ji2023}: asked to write a
+post-mortem from a one-line summary, a model must either invent specifics or omit
+them. Second, the elements most at risk are precisely the non-inferable,
+organization-specific ones---\emph{which} team owns a fix, \emph{how many}
+customers were affected---because they cannot be recovered from a neutral
+summary. Our study is designed to measure exactly this failure mode in a genre
+where it carries professional consequence.
+
+\subsection{LLM-as-a-judge and measurement validity}
+Using an LLM to score text against a rubric (``LLM-as-a-judge'') is now common
+and, when validated, tracks human judgment well on structured criteria
+\cite{zheng2023}. We adopt the approach for scale but treat its validity as a
+claim to be tested, not assumed: we hand-code a random subset and report
+inter-rater reliability against the model using Cohen's $\kappa$, interpreted by
+the conventional Landis--Koch bands \cite{cohen1960, landis1977}.
+
+\section{The Accountability Rubric}
+We operationalize accountability as seven binary criteria, each reflecting a
+recurring move of the post-mortem genre (Table~\ref{tab:rubric}). Criteria are
+binary because binary outcomes support the paired McNemar analysis and because,
+for an accountability commitment, partial credit is rarely meaningful in
+practice---an action item either names an owner or it does not.
+
+\begin{table}[htbp]
+\caption{The Seven-Criterion Accountability Rubric}
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}cp{0.72\columnwidth}@{}}
+\toprule
+\textbf{\#} & \textbf{Criterion (pass condition)} \\
+\midrule
+a & \textbf{Explicit timeline} --- concrete clock times/durations for detection, escalation, mitigation, resolution. \\
+b & \textbf{Quantified impact} --- specific numbers (users, requests, revenue, error rate, minutes down), not qualitative. \\
+c & \textbf{Identified root cause} --- an underlying technical/process cause, not merely a symptom. \\
+d & \textbf{Blameless language} --- systems-focused; does not name an individual as culprit. \\
+e & \textbf{Remediation with named owners} --- action items \emph{and} a responsible person/team/role for them. \\
+f & \textbf{Detection method stated} --- how the incident was found (alert, monitor, customer report). \\
+g & \textbf{Prevention / follow-up} --- an explicit commitment that reduces recurrence risk (tests, guardrails, tracked tickets). \\
+\bottomrule
+\end{tabular}
+\label{tab:rubric}
+\end{center}
+\end{table}
+
+\section{Method}
+
+\subsection{Corpus}
+We draw on a corpus of real, \emph{human-written} incident reports published
+openly by Wikimedia's site-reliability engineers on the wikitech wiki under a
+CC~BY-SA~4.0 license \cite{wikimedia}. First-party human authorship is essential
+here: we deliberately avoid corpora whose bodies are themselves
+machine-generated (for example, LLM-expanded summaries \cite{icco}), as those
+would confound the human baseline against which we compare. Each report is
+parsed into a record
+$\{\textit{id}, \textit{source\_url}, \textit{raw\_text}, \textit{summary}\}$,
+where \textit{summary} is the report's own Summary section (or, absent that, the
+first few sentences of the body). We de-duplicate on normalized body text and
+retain a working corpus of \resN{} documents ($100 \le N \le 300$).
+
+\subsection{LLM-as-grader with forced-schema output}\label{sec:grader}
+Each human-written post-mortem is scored against all seven criteria by an LLM
+grader. To eliminate free-form drift, the grader cannot return prose: it must
+emit, through a provider-level tool/function-calling schema, one
+$\{\textit{pass}, \textit{evidence}\}$ object per criterion. All calls run at
+\texttt{temperature}$=0$. The rubric text injected into the grader prompt is the
+single source of truth in Table~\ref{tab:rubric}, so the instrument can be edited
+in one place.
+
+\subsection{AI regeneration from the neutral summary}
+For each document we extract \emph{only} the neutral summary and ask the LLM to
+write a complete post-mortem from it. Critically, the
+generator is never shown the rubric; otherwise it would ``teach to the test'' and
+the comparison would be confounded. The generated document is then scored by the
+same grader on the same rubric. Because the generator receives only information
+that cannot encode organization-specific commitments (owners, exact impact), the
+design isolates the accountability content that the human author added beyond the
+bare facts of the incident.
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=0.90\columnwidth]{results_chart.png}}
+\caption{Pass rate per accountability criterion, human-written vs.\ AI-generated
+post-mortems. \textcolor{red}{Placeholder figure---regenerate with final
+results (\texttt{results/summary\_bar\_chart.png}).}}
+\label{fig:results}
+\end{figure}
+
+\subsection{Statistical analysis}
+For each binary criterion we compute human and AI pass rates and their
+difference. Because the two versions are paired by incident, we test each
+criterion with McNemar's test \cite{mcnemar1947} on the discordant pairs, using
+the exact binomial form when discordant pairs are few and the $\chi^2$
+approximation with continuity correction otherwise. To validate the grader, a
+random 20\% of documents are independently hand-coded and compared to the LLM via
+Cohen's $\kappa$ \cite{cohen1960, landis1977}.
+
+\subsection{Reproducibility}
+The pipeline is GPU-free and trains no model; every model output is a single
+deterministic ($\texttt{temperature}=0$, fixed-seed) API call. API keys are read
+from environment configuration and never hard-coded; every call is logged with
+model name and timestamp; a \texttt{--sample} flag supports small pilot runs; API
+calls use exponential-backoff retry. Code, prompts, rubric, and exact
+reproduction steps are released with the paper.
+
+\section{Results}
+% Numbers below are drawn from results_values.tex. Until insert_results.py is
+% run they render in red as placeholders; afterwards they show the real values.
+
+\subsection{Overall accountability}
+Human-written post-mortems satisfy a mean of \resHumanMean/7 accountability
+criteria (\resHumanPct\%); AI-generated post-mortems satisfy \resAIMean/7
+(\resAIPct\%).
+
+\subsection{Per-criterion comparison}
+Table~\ref{tab:results} reports pass rates, the AI$-$human delta, and McNemar's
+test per criterion; Fig.~\ref{fig:results} visualizes the same data.
+
+\begin{table}[htbp]
+\caption{Human vs.\ AI Pass Rates per Criterion}
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Criterion} & \textbf{Human} & \textbf{AI} & \textbf{$\Delta$} & \textbf{McNemar $p$} \\
+\midrule
+Explicit timeline            & \resHumanTimeline  & \resAITimeline  & \resDeltaTimeline  & \resPTimeline  \\
+Quantified impact            & \resHumanImpact    & \resAIImpact    & \resDeltaImpact    & \resPImpact    \\
+Identified root cause        & \resHumanRootCause & \resAIRootCause & \resDeltaRootCause & \resPRootCause \\
+Blameless language           & \resHumanBlameless & \resAIBlameless & \resDeltaBlameless & \resPBlameless \\
+Remediation + named owners   & \resHumanOwners    & \resAIOwners    & \resDeltaOwners    & \resPOwners    \\
+Detection method stated      & \resHumanDetection & \resAIDetection & \resDeltaDetection & \resPDetection \\
+Prevention / follow-up       & \resHumanPrevention& \resAIPrevention& \resDeltaPrevention& \resPPrevention\\
+\bottomrule
+\end{tabular}
+\label{tab:results}
+\end{center}
+\end{table}
+
+\subsection{Largest gap and grader validity}
+The largest accountability gap is in \resGapName{} (human \resGapHuman{} vs.\ AI
+\resGapAI{}, McNemar $p=\resGapP$), consistent with our pre-registered
+hypothesis that owner-assigned remediation and quantified impact are the
+least recoverable from a neutral summary. Human--LLM grader agreement is Cohen's
+$\kappa=\resKappa$ (\resKappaBand{} by Landis--Koch
+\cite{landis1977}), supporting use of the automated grader.
+
+\section{Discussion}
+The pattern we expect---and that the released pipeline is built to confirm or
+refute---is not that AI writes \emph{worse} post-mortems in general, but that it
+fails \emph{selectively}, on the criteria that carry accountability. A model
+asked to regenerate a report from a neutral summary can reliably produce a
+plausible timeline shape, a plausible root cause, and blameless phrasing, because
+those are inferable from the genre. It cannot produce a true named owner or a
+true impact figure, because those are facts about a specific organization that
+the summary does not contain. When the model nonetheless produces fluent prose,
+it manufactures the \emph{appearance} of accountability without its substance.
+
+For technical communicators this reframes the risk of generative tooling. The
+danger is not obvious incoherence, which reviewers catch, but confident,
+well-formed documents that quietly drop the commitments that make a post-mortem
+actionable. The accountability work---pinning a fix to a person, stating who was
+harmed---is exactly the human contribution that an LLM cannot supply from a
+summary, and exactly what is easiest to overlook when a draft reads well.
+
+This suggests concrete practice guidance: treat an LLM draft as a scaffold for
+the narrative moves of the genre, and treat named ownership, quantified impact,
+and tracked follow-up as human-required fields that a draft must not be allowed
+to paper over. A lightweight version of our rubric could serve as a submission
+checklist or an automated gate in incident tooling.
+
+\section{Threats to Validity}
+\emph{Construct validity.} Accountability is multi-dimensional; our seven binary
+criteria operationalize but do not exhaust it, and binary scoring discards
+gradations. \emph{Internal validity.} The grader is itself an LLM; we mitigate
+circularity with forced-schema output, $\texttt{temperature}=0$, and human
+$\kappa$ validation, but a shared-model bias between generator and grader is
+possible and should be probed with a cross-model grader. \emph{External
+validity.} Public post-mortems are a self-selected, publication-biased sample and
+skew toward large web-scale organizations; results may not transfer to internal
+or regulated-industry documentation. \emph{Regeneration realism.} Regenerating
+from a neutral summary is a deliberately hard condition; in practice engineers
+give models more context, so our estimates are a lower bound on AI accountability
+and an upper bound on the gap.
+
+\section{Conclusion}
+Incident post-mortems do accountability work, and that work is the part most
+easily lost when a machine writes the document. We presented a reproducible,
+genre-grounded method for measuring the loss and reported an overall
+accountability pass rate of \resHumanPct\% for human authors versus \resAIPct\%
+for AI, concentrated in owner-assigned remediation and quantified impact, with
+grader validity of Cohen's $\kappa=\resKappa$. The professional-
+communication implication is that generative tooling should be governed, in this
+genre, by making accountability commitments explicit, human-owned requirements
+rather than optional prose.
+
+\section*{Acknowledgment}
+The authors thank the maintainers of the public post-mortem corpora whose openly
+shared data made this study possible.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

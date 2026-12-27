@@ -1,0 +1,28 @@
+# Secrets — NEVER commit.
+.env
+
+# Generated artifacts.
+results/*
+!results/.gitkeep
+
+# Input corpus (often large / licensed — keep out of git by default).
+data_raw/*
+!data_raw/.gitkeep
+
+# Python noise.
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
+
+# LaTeX build artifacts (keep manuscript.pdf, .tex, .bib, .cls, .bst, figure).
+paper/*.aux
+paper/*.log
+paper/*.bbl
+paper/*.blg
+paper/*.out
+paper/*.synctex.gz
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.toc
