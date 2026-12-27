@@ -50,7 +50,7 @@ def signed_pp(delta: float) -> str:
 
 def fmt_p(p: float) -> str:
     if p < 0.001:
-        return "$<$0.001"
+        return r"\ensuremath{<}0.001"
     return f"{p:.3f}"
 
 
