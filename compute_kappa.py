@@ -68,14 +68,41 @@ def main() -> int:
             kstr = "     n/a"  # degenerate (e.g. all one class)
         print(f"{RUBRIC[key]['label']:<32} {kstr}")
 
-    overall = cohen_kappa_score(pooled_h, pooled_l)
+    import numpy as np
+    ph = np.array(pooled_h)
+    pl = np.array(pooled_l)
+    overall = cohen_kappa_score(ph, pl)
+    pct_agreement = float((ph == pl).mean())
+
+    # Bootstrap 95% CI for kappa (resample the pooled decisions with replacement).
+    rng = np.random.default_rng(20270101)
+    boots = []
+    n = len(ph)
+    for _ in range(2000):
+        idx = rng.integers(0, n, n)
+        try:
+            boots.append(cohen_kappa_score(ph[idx], pl[idx]))
+        except Exception:
+            pass
+    ci_low, ci_high = (float(np.percentile(boots, 2.5)),
+                       float(np.percentile(boots, 97.5))) if boots else (float("nan"),) * 2
+
     print("-" * 42)
     print(f"{'OVERALL (pooled)':<32} {overall:>8.3f}")
     print(f"\nCohen's kappa (human coder vs LLM grader): {overall:.3f}")
+    print(f"95% CI (bootstrap): [{ci_low:.3f}, {ci_high:.3f}]")
+    print(f"Raw percent agreement: {pct_agreement * 100:.1f}%")
+    print(f"Decisions compared: {n} ({len(common)} docs x {len(CRITERIA)} criteria), 1 human coder")
 
     # Persist for insert_results.py (fills \resKappa in the manuscript).
-    (RESULTS_DIR / "kappa.json").write_text(
-        json.dumps({"overall": float(overall)}), encoding="utf-8")
+    (RESULTS_DIR / "kappa.json").write_text(json.dumps({
+        "overall": float(overall),
+        "pct_agreement": pct_agreement,
+        "ci_low": ci_low,
+        "ci_high": ci_high,
+        "n_decisions": int(n),
+        "n_docs": int(len(common)),
+    }), encoding="utf-8")
     return 0
 
 

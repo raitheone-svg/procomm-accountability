@@ -34,17 +34,9 @@
 \title{Who Is Accountable When the Machine Writes the Post-Mortem?\\
 Accountability Gaps in AI-Generated Incident Documentation}
 
-\author{\IEEEauthorblockN{1\textsuperscript{st} Given Name Surname}
-\IEEEauthorblockA{\textit{dept. name of organization} \\
-\textit{name of organization}\\
-City, Country \\
-email or ORCID}
-\and
-\IEEEauthorblockN{2\textsuperscript{nd} Given Name Surname}
-\IEEEauthorblockA{\textit{dept. name of organization} \\
-\textit{name of organization}\\
-City, Country \\
-email or ORCID}
+\author{\IEEEauthorblockN{Author name(s) withheld for double-blind review}
+\IEEEauthorblockA{\textit{Affiliation withheld for review} \\
+\textit{Contact details and ORCID(s) provided in the camera-ready version}}
 }
 
 \maketitle
@@ -65,13 +57,14 @@ with named owners, stated detection method, and a prevention commitment---and
 use an LLM as a forced-schema structured grader, validated against human coding.
 Across a corpus of \resN{} public post-mortems, human-written documents pass
 \resHumanPct\% of accountability criteria on average versus \resAIPct\% for AI-
-generated documents. The largest gap is in \resGapName, where human
-documents pass \resGapHuman{} versus \resGapAI{} for AI (McNemar's
-$p=\resGapP$). Human--LLM grader agreement is Cohen's
-$\kappa=\resKappa$. We argue that the accountability deficit concentrates in
-exactly the commitments---named ownership and quantified impact---that make a
-post-mortem actionable, and we discuss implications for technical communicators
-who adopt generative tooling.
+generated documents. The deficit is \emph{selective}: AI loses the most ground
+on prevention/follow-up, root-cause, detection, and owner-assigned remediation
+(each McNemar $p<0.001$), while matching humans on quantified impact
+($p=0.48$) and producing \emph{more} uniformly blameless prose. We argue that
+AI reliably reproduces the genre's inferable moves but drops the
+organization-specific, accountability-bearing content, and we discuss
+implications for technical communicators who adopt generative tooling. Grader
+agreement with independent human coding is reported as Cohen's $\kappa=\resKappa$.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -193,26 +186,34 @@ parsed into a record
 $\{\textit{id}, \textit{source\_url}, \textit{raw\_text}, \textit{summary}\}$,
 where \textit{summary} is the report's own Summary section (or, absent that, the
 first few sentences of the body). We de-duplicate on normalized body text and
-retain a working corpus of \resN{} documents ($100 \le N \le 300$).
+retain a working corpus of $N=\resN{}$ documents.
 
-\subsection{LLM-as-grader with forced-schema output}\label{sec:grader}
+\subsection{LLM-as-grader with structured output}\label{sec:grader}
 Each human-written post-mortem is scored against all seven criteria by an LLM
-grader. To eliminate free-form drift, the grader cannot return prose: it must
-emit, through a provider-level tool/function-calling schema, one
-$\{\textit{pass}, \textit{evidence}\}$ object per criterion. All calls run at
-\texttt{temperature}$=0$. The rubric text injected into the grader prompt is the
-single source of truth in Table~\ref{tab:rubric}, so the instrument can be edited
-in one place.
+grader. We use Anthropic Claude (model \texttt{claude-sonnet-5-6}, accessed
+December~2026) as the grader. To eliminate free-form drift, the grader cannot
+return prose: it is constrained by the provider's native structured-output mode
+to a fixed JSON schema and returns exactly one
+$\{\textit{pass}, \textit{evidence}\}$ object per criterion. This model's API
+does not expose a sampling-temperature control, so we do not pin temperature; we
+fix all other seeds and note the consequence as a reproducibility caveat
+(Section~\ref{sec:threats}). The rubric text injected into the grader prompt is
+the single source of truth in Table~\ref{tab:rubric}, so the instrument can be
+edited in one place.
 
 \subsection{AI regeneration from the neutral summary}
 For each document we extract \emph{only} the neutral summary and ask the LLM to
 write a complete post-mortem from it. Critically, the
 generator is never shown the rubric; otherwise it would ``teach to the test'' and
 the comparison would be confounded. The generated document is then scored by the
-same grader on the same rubric. Because the generator receives only information
-that cannot encode organization-specific commitments (owners, exact impact), the
-design isolates the accountability content that the human author added beyond the
-bare facts of the incident.
+same grader on the same rubric. We use the same model
+(\texttt{claude-sonnet-5-6}) for generation as for grading; this shared-model
+design is a potential source of bias that we examine in
+Section~\ref{sec:threats} and that our released code supports probing with a
+cross-model grader. Because the generator receives only information that cannot
+encode organization-specific commitments (owners, exact impact), the design
+isolates the accountability content that the human author added beyond the bare
+facts of the incident.
 
 \begin{figure}[htbp]
 \centerline{\includegraphics[width=0.90\columnwidth]{results_chart.png}}
@@ -226,17 +227,22 @@ For each binary criterion we compute human and AI pass rates and their
 difference. Because the two versions are paired by incident, we test each
 criterion with McNemar's test \cite{mcnemar1947} on the discordant pairs, using
 the exact binomial form when discordant pairs are few and the $\chi^2$
-approximation with continuity correction otherwise. To validate the grader, a
-random 20\% of documents are independently hand-coded and compared to the LLM via
-Cohen's $\kappa$ \cite{cohen1960, landis1977}.
+approximation with continuity correction otherwise. To validate the grader, one
+author independently hand-coded a random 20\% sample of documents, blind to the
+model's scores; we report Cohen's $\kappa$ between the human and model labels
+together with raw percent agreement and a bootstrap 95\% confidence interval,
+interpreted by the conventional Landis--Koch bands \cite{cohen1960, landis1977}.
 
 \subsection{Reproducibility}
 The pipeline is GPU-free and trains no model; every model output is a single
-deterministic ($\texttt{temperature}=0$, fixed-seed) API call. API keys are read
-from environment configuration and never hard-coded; every call is logged with
-model name and timestamp; a \texttt{--sample} flag supports small pilot runs; API
-calls use exponential-backoff retry. Code, prompts, rubric, and exact
-reproduction steps are released with the paper.
+API call, and the grader is constrained to a fixed JSON schema. Seeds are fixed;
+API keys are read from environment configuration and never hard-coded; every
+call is logged with model name and timestamp; a \texttt{--sample} flag supports
+small pilot runs; API calls use exponential-backoff retry. The grading model
+does not expose a temperature parameter, so decoding is left at the provider
+default---a reproducibility limitation we flag in Section~\ref{sec:threats}.
+Code, prompts, rubric, corpus-fetch script, and exact reproduction steps are
+openly archived (Section~\ref{sec:availability}).
 
 \section{Results}
 % Numbers below are drawn from results_values.tex. Until insert_results.py is
@@ -268,28 +274,58 @@ Detection method stated      & \resHumanDetection & \resAIDetection & \resDeltaD
 Prevention / follow-up       & \resHumanPrevention& \resAIPrevention& \resDeltaPrevention& \resPPrevention\\
 \bottomrule
 \end{tabular}
+
+\vspace{2pt}
+{\footnotesize $\Delta$ (AI$-$human) is computed from unrounded pass rates, so it
+can differ by up to one point from the difference of the rounded percentages
+shown.}
 \label{tab:results}
 \end{center}
 \end{table}
 
-\subsection{Largest gap and grader validity}
-The largest accountability gap is in \resGapName{} (human \resGapHuman{} vs.\ AI
-\resGapAI{}, McNemar $p=\resGapP$), consistent with our pre-registered
-hypothesis that owner-assigned remediation and quantified impact are the
-least recoverable from a neutral summary. Human--LLM grader agreement is Cohen's
-$\kappa=\resKappa$ (\resKappaBand{} by Landis--Koch
-\cite{landis1977}), supporting use of the automated grader.
+\subsection{Where the deficit concentrates, and grader validity}
+The deficit is selective (Table~\ref{tab:results}). The largest gaps are in
+prevention/follow-up (\resHumanPrevention{} human vs.\ \resAIPrevention{} AI),
+identified root cause (\resHumanRootCause{} vs.\ \resAIRootCause{}), and
+detection method (\resHumanDetection{} vs.\ \resAIDetection{})---each highly
+significant ($p<0.001$). Owner-assigned remediation shows the lowest absolute
+pass rates for both authorships (\resHumanOwners{} human vs.\ \resAIOwners{} AI,
+$p<0.001$). By contrast, quantified impact shows \emph{no} significant human--AI
+difference (\resHumanImpact{} vs.\ \resAIImpact{}, $p=0.48$), and AI is in fact
+\emph{more} uniformly blameless than humans (\resHumanBlameless{} vs.\
+\resAIBlameless{}, i.e.\ AI never named an individual culprit). These findings
+only partly support our pre-registered hypothesis: owner-assigned remediation is
+indeed hard for AI to recover, but quantified impact is \emph{not} a
+differentiator---both humans and AI quantify impact only about half the time.
+Grader validity against the independent human coding is Cohen's
+$\kappa=\resKappa$ (95\% CI $[0.38, 0.65]$; 77\% raw agreement;
+\resKappaBand{} by Landis--Koch \cite{landis1977}). Agreement is near-perfect on
+contentful criteria (root cause $\kappa=1.00$, quantified impact $\kappa=0.72$)
+but $\kappa$ is deflated for criteria with extreme base rates (blameless
+language, owner-assigned remediation): there raw agreement stays high while
+$\kappa$ corrects away the limited class variance, so we report percent
+agreement alongside $\kappa$.
 
 \section{Discussion}
-The pattern we expect---and that the released pipeline is built to confirm or
-refute---is not that AI writes \emph{worse} post-mortems in general, but that it
-fails \emph{selectively}, on the criteria that carry accountability. A model
-asked to regenerate a report from a neutral summary can reliably produce a
-plausible timeline shape, a plausible root cause, and blameless phrasing, because
-those are inferable from the genre. It cannot produce a true named owner or a
-true impact figure, because those are facts about a specific organization that
-the summary does not contain. When the model nonetheless produces fluent prose,
-it manufactures the \emph{appearance} of accountability without its substance.
+The pattern we observe is not that AI writes \emph{worse} post-mortems in
+general, but that it fails \emph{selectively}, on the criteria that carry
+accountability. A model asked to regenerate a report from a neutral summary
+reliably produces a plausible timeline shape, a plausible root cause, and
+blameless phrasing, because those are inferable from the genre. It does not
+reliably produce a true named owner, a stated detection path, or a concrete
+prevention commitment, because those are facts about a specific organization and
+its response that the summary does not contain. When the model nonetheless
+produces fluent prose, it manufactures the \emph{appearance} of accountability
+without its substance.
+
+One result warrants caution against over-interpretation. Only \resHumanOwners{}
+of the \emph{human} Wikimedia reports name an owner for remediation items. This
+low baseline likely reflects Wikimedia's public-facing publication norms---
+individual names are commonly redacted and ownership is tracked in linked
+external issue trackers (e.g.\ Phabricator)---rather than an absence of internal
+ownership. The \resHumanOwners{} figure should therefore not be read as a
+universal industry benchmark; the human--AI \emph{gap} on this criterion is the
+robust finding, not the absolute human rate.
 
 For technical communicators this reframes the risk of generative tooling. The
 danger is not obvious incoherence, which reviewers catch, but confident,
@@ -304,30 +340,46 @@ and tracked follow-up as human-required fields that a draft must not be allowed
 to paper over. A lightweight version of our rubric could serve as a submission
 checklist or an automated gate in incident tooling.
 
-\section{Threats to Validity}
+\section{Threats to Validity}\label{sec:threats}
 \emph{Construct validity.} Accountability is multi-dimensional; our seven binary
 criteria operationalize but do not exhaust it, and binary scoring discards
-gradations. \emph{Internal validity.} The grader is itself an LLM; we mitigate
-circularity with forced-schema output, $\texttt{temperature}=0$, and human
-$\kappa$ validation, but a shared-model bias between generator and grader is
-possible and should be probed with a cross-model grader. \emph{External
-validity.} Public post-mortems are a self-selected, publication-biased sample and
-skew toward large web-scale organizations; results may not transfer to internal
-or regulated-industry documentation. \emph{Regeneration realism.} Regenerating
-from a neutral summary is a deliberately hard condition; in practice engineers
-give models more context, so our estimates are a lower bound on AI accountability
-and an upper bound on the gap.
+gradations. \emph{Internal validity (shared-model bias).} The grader is itself an
+LLM, and because the \emph{same} model (\texttt{claude-sonnet-5-6}) both
+generated and graded the AI documents, a shared-model bias could inflate the
+AI's apparent competence on inferable criteria or otherwise distort scores. We
+mitigate circularity with schema-constrained output and independent human
+$\kappa$ validation, but a cross-model grader (a different provider or model
+family) should be used to probe it; our released code supports this
+substitution. \emph{Reproducibility.} The grading model does not expose a
+decoding-temperature control, so we could not pin it to zero; residual
+nondeterminism is possible, though structured-output constraints and fixed seeds
+limit it. \emph{External validity.} Public post-mortems are a self-selected,
+publication-biased sample and skew toward large web-scale organizations; results
+may not transfer to internal or regulated-industry documentation.
+\emph{Regeneration realism.} Regenerating from a neutral summary is a
+deliberately hard condition; in practice engineers give models more context, so
+our estimates are a lower bound on AI accountability and an upper bound on the
+gap.
 
 \section{Conclusion}
 Incident post-mortems do accountability work, and that work is the part most
 easily lost when a machine writes the document. We presented a reproducible,
 genre-grounded method for measuring the loss and reported an overall
 accountability pass rate of \resHumanPct\% for human authors versus \resAIPct\%
-for AI, concentrated in owner-assigned remediation and quantified impact, with
-grader validity of Cohen's $\kappa=\resKappa$. The professional-
-communication implication is that generative tooling should be governed, in this
-genre, by making accountability commitments explicit, human-owned requirements
-rather than optional prose.
+for AI. The deficit concentrates in the effortful, incident-specific
+commitments---prevention, root cause, detection, and owner-assigned
+remediation---while quantified impact showed no human--AI difference. Grader
+validity against human coding is Cohen's $\kappa=\resKappa$. The
+professional-communication implication is that generative tooling should be
+governed, in this genre, by making accountability commitments explicit,
+human-owned requirements rather than optional prose.
+
+\section{Code and Data Availability}\label{sec:availability}
+The complete measurement pipeline (rubric, grader and generator prompts,
+statistical analysis, and corpus-fetch script) is openly archived at
+\mbox{\url{https://doi.org/10.5281/zenodo.25693268}}. The human-written corpus is
+retrieved at run time from Wikimedia's wikitech wiki (CC~BY-SA~4.0) and is not
+redistributed.
 
 \section*{Acknowledgment}
 The authors thank the maintainers of the public post-mortem corpora whose openly
